@@ -1,32 +1,42 @@
-package com.example.space_marines.ui
+package com.example.space_marines.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.space_marines.data.Chapter
-import com.example.space_marines.repository.ChaptersRepository
+import com.example.space_marines.repository.LoreRepository
+import com.example.space_marines.repository.LoreResult
+import com.example.space_marines.ui.LoreUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-sealed interface ChaptersUiState {
-    object Loading : ChaptersUiState
-    data class Success(val chapters: List<Chapter>) : ChaptersUiState
-    data class Error(val message: String) : ChaptersUiState
-}
+class ChaptersViewModel(
+    private val repository: LoreRepository
+) : ViewModel() {
 
-class ChaptersViewModel(private val repo: ChaptersRepository) : ViewModel() {
-    private val _state = MutableStateFlow<ChaptersUiState>(ChaptersUiState.Loading)
-    val state: StateFlow<ChaptersUiState> = _state
+    private val _state = MutableStateFlow<LoreUiState>(LoreUiState.Loading)
+    val state: StateFlow<LoreUiState> = _state
 
-    init { refresh() }
+    init { load() }
 
-    fun refresh() {
+    private fun load() {
         viewModelScope.launch {
-            _state.value = ChaptersUiState.Loading
-            try {
-                _state.value = ChaptersUiState.Success(repo.loadChapters())
-            } catch (e: Exception) {
-                _state.value = ChaptersUiState.Error(e.message ?: "Unknown error")
+            when (val chaptersResult = repository.getChapters()) {
+                is LoreResult.Success -> {
+                    val guillimanResult = repository.getGuilliman()
+                    val guilliman = if (guillimanResult is LoreResult.Success) guillimanResult.data else null
+
+                    //  Add this line to debug Guilliman's imageRes
+                    Log.d("Guilliman", "imageRes = ${guilliman?.imageRes}")
+
+                    _state.value = LoreUiState.Success(
+                        chapters = chaptersResult.data,
+                        guilliman = guilliman
+                    )
+                }
+                is LoreResult.Error -> {
+                    _state.value = LoreUiState.Error(chaptersResult.message)
+                }
             }
         }
     }
